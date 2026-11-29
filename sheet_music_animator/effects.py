@@ -563,7 +563,7 @@ class ParticleDrawer(Drawer):
             vx, vy = np.cos(ang) * speed * L["spd"] * math.exp(-4 * u), np.sin(ang) * speed * L["spd"] * math.exp(-4 * u)
             a = np.stack([x, y], 1)
             b = np.stack([x - vx * ln, y - vy * ln], 1)
-            fade = (1 - u) ** 1.5
+            fade = max(1 - u, 0.0) ** 1.5
             ib = min(int(fade * 3.999), 3)
             cbin = (0 if f.staff == 0 else 1) if by_staff else None
             for j in range(self.COLOR_BINS if cbin is None else 1):
@@ -648,7 +648,7 @@ class HighlightDrawer(Drawer):
         size = float(g("size"))
         for i, f in act:
             u = (comp.t - f.t) / dur
-            fade = (1 - u) ** 1.6 * inten
+            fade = max(1 - u, 0.0) ** 1.6 * inten
             cx, cy = (f.rect[0] + f.rect[2]) / 2, (f.rect[1] + f.rect[3]) / 2
             px = (comp.M[0, 0] * cx + comp.M[0, 1] * cy + comp.M[0, 2]) / 2
             py = (comp.M[1, 0] * cx + comp.M[1, 1] * cy + comp.M[1, 2]) / 2
@@ -688,7 +688,7 @@ class HighlightDrawer(Drawer):
         size = float(g("size"))
         lo, hi = [W, H], [0, 0]
         for i, f in act:
-            kk = (1 - (comp.t - f.t) / dur) ** 1.6 * inten
+            kk = max(1 - (comp.t - f.t) / dur, 0.0) ** 1.6 * inten     # rounding can push the base just below 0
             x0, y0, x1, y1 = f.rect
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
             x0, x1, y0, y1 = cx + (x0 - cx) * size, cx + (x1 - cx) * size, cy + (y0 - cy) * size, cy + (y1 - cy) * size
