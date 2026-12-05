@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QWidget)
 
 from . import analysis, audio, msengraver, pdfimport
-from .engraver import NOTE_KINDS, REST_KINDS
+from .engraver import NOTE_KINDS, REST_KINDS, STAFF_SPACINGS
 from .build import build_score
 from .effects_ui import EffectsPanel
 from .export import (EffectsRenderer, default_workers, effect_loudness, render_frame, render_video,
@@ -107,13 +107,26 @@ class TriBox(QCheckBox):
         self.setCheckState(Qt.Unchecked if self.checkState() == Qt.Checked else Qt.Checked)
 
 
-class LayoutDialog(QDialog):
-    """Asks how many measures go on each line of the score."""
+def spacing_box(value: float = 1.0) -> QComboBox:
+    """A choice of the space between the staves (times Verovio's own)."""
+    box = QComboBox()
+    for f in STAFF_SPACINGS:
+        box.addItem(f"{f:.1f}×" + ("  (default)" if f == 1.0 else ""), f)
+    box.setCurrentIndex(min(range(len(STAFF_SPACINGS)), key=lambda i: abs(STAFF_SPACINGS[i] - value)))
+    box.setToolTip("More room between the staves of a line, e.g. when notes far below one staff come close to "
+                   "the staff under it. The camera zooms out only if the line would not fit in the frame.")
+    return box
 
-    def __init__(self, parent, default: int, measures: int | None = None, printed: bool = False):
+
+class LayoutDialog(QDialog):
+    """Asks how many measures go on each line of the score (and, with `spacing`, how far apart the staves are)."""
+
+    def __init__(self, parent, default: int, measures: int | None = None, printed: bool = False,
+                 spacing: float | None = None):
         super().__init__(parent)
         self.setWindowTitle("Measures per line")
         self.result_value: int | None = None
+        self.result_spacing = spacing if spacing is not None else 1.0
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel("How many measures should each line of the score hold?\n"
                              "This sets the size of the canvas and the automatic camera path." +
@@ -127,6 +140,14 @@ class LayoutDialog(QDialog):
         row.addWidget(QLabel("measures per line" + (f"  (the score has {measures})" if measures else "")))
         row.addStretch(1)
         lay.addLayout(row)
+        self.spacing = None
+        if spacing is not None:   # Verovio lays the score out (MuseScore keeps its own spacing)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Space between staves"))
+            self.spacing = spacing_box(spacing)
+            row.addWidget(self.spacing)
+            row.addStretch(1)
+            lay.addLayout(row)
         buttons = QHBoxLayout()
         ok, one, cancel = QPushButton("OK"), QPushButton("Whole score on one line"), QPushButton("Cancel")
         ok.setDefault(not printed)
@@ -144,6 +165,8 @@ class LayoutDialog(QDialog):
 
     def _done(self, value: int):
         self.result_value = value
+        if self.spacing is not None:
+            self.result_spacing = float(self.spacing.currentData())
         self.accept()
 
 
@@ -346,6 +369,8 @@ class MainWindow(QMainWindow):
         self.sp_mpl.setKeyboardTracking(False)
         self.btn_one_line = QPushButton("Whole score on one line")
         self.btn_printed = QPushButton("As printed (MuseScore's own line breaks)")
+        self.cb_spacing = spacing_box()
+        self.cb_spacing.activated.connect(lambda _i: self._spacing_changed(float(self.cb_spacing.currentData())))
         self.font_box = QFontComboBox()
         self.font_box.setEditable(True)
         self.font_box.currentFontChanged.connect(lambda f: self._font_changed(f.family()))
@@ -368,6 +393,7 @@ class MainWindow(QMainWindow):
         f.addRow("Measures per line", self.sp_mpl)
         f.addRow(self.btn_one_line)
         f.addRow(self.btn_printed)
+        f.addRow("Space between staves", self.cb_spacing)
         f.addRow("Ink colour", self.btn_ink)
         f.addRow("Paper colour", self.btn_paper)
         return w
@@ -865,12 +891,15 @@ class MainWindow(QMainWindow):
                                 "was not found on this computer.\n\nInstall MuseScore 4 (musescore.org), or set the "
                                 "MUSESCORE environment variable to its program, or open a MusicXML export instead.")
             return False
-        dlg = LayoutDialog(self, int(self.cfg.value("measures_per_line", 4)), printed=mscore)
+        dlg = LayoutDialog(self, int(self.cfg.value("measures_per_line", 4)), printed=mscore,
+                           spacing=None if mscore else float(self.cfg.value("staff_spacing", 1.0)))
         if dlg.exec() != QDialog.Accepted:
             return False
         self.cfg.setValue("last_dir", str(Path(path).parent))
         if dlg.result_value:
             self.cfg.setValue("measures_per_line", dlg.result_value)
+        if dlg.spacing is not None:
+            self.cfg.setValue("staff_spacing", dlg.result_spacing)
         # A new score starts on its own timing: the recording, the fit to it and its cached sound belong to the
         # piece that was open (the look is kept).
         settings = replace(self.project.settings, audio="synth", align_audio="", offset=0.0)
@@ -879,6 +908,7 @@ class MainWindow(QMainWindow):
         self.project.settings.engraver = "musescore" if mscore else "verovio"
         self.project.settings.measures_per_line = dlg.result_value
         self.project.settings.layout = "horizontal" if dlg.result_value == 0 else "pages"
+        self.project.settings.staff_spacing = dlg.result_spacing
         self.project_path = None
         self._sync_settings_to_ui()
         return self.load_score()
@@ -1001,7 +1031,7 @@ class MainWindow(QMainWindow):
     def _layout_signature(self):
         s = self.project.settings
         return (s.measures_per_line, tuple(self.project.line_starts or ()), s.ink, self.project.xml_path,
-                hash(str(self.project.time_map)))
+                hash(str(self.project.time_map)), s.staff_spacing)
 
     def _build_audio(self):
         self.wav_path = None
@@ -1251,6 +1281,8 @@ class MainWindow(QMainWindow):
         self.sp_tail.setValue(s.tail)
         self.sp_mpl.setValue(s.measures_per_line if s.measures_per_line > 0 else int(self.cfg.value("measures_per_line", 4)))
         self.btn_printed.setVisible(s.engraver == "musescore")
+        self.cb_spacing.setCurrentIndex(max(self.cb_spacing.findData(s.staff_spacing), 0))
+        self.cb_spacing.setEnabled(s.engraver != "musescore")   # MuseScore keeps its own layout
         self.sp_mpl.setEnabled(True)
         self.font_box.setCurrentFont(QFont(s.font))
         self.font_box.lineEdit().setText(s.font)
@@ -1310,6 +1342,18 @@ class MainWindow(QMainWindow):
         if n:
             self.cfg.setValue("measures_per_line", n)
         self.project.line_starts = None
+        self._sync_settings_to_ui()
+        if self.load_score(old_score=old, fresh=False):
+            self.commit()
+
+    def _spacing_changed(self, factor: float):
+        """Change the space between the staves (Verovio only): re-engrave, and carry the camera and the edits over."""
+        s = self.project.settings
+        if self._updating or self.scene is None or abs(factor - s.staff_spacing) < 1e-6:
+            return
+        old = self.score
+        s.staff_spacing = factor
+        self.cfg.setValue("staff_spacing", factor)
         self._sync_settings_to_ui()
         if self.load_score(old_score=old, fresh=False):
             self.commit()
