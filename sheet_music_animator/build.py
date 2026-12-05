@@ -32,7 +32,7 @@ def build_score(project: Project, progress=None) -> Score:
         if s.engraver == "musescore":
             s.engraver = "verovio"       # MuseScore is not installed: the elements are Verovio's from now on
         score = engrave(project.xml_path, s.layout, s.ink, progress, measures_per_line=mpl,
-                        line_starts=project.line_starts)
+                        line_starts=project.line_starts, staff_spacing=s.staff_spacing)
     score.nominal_notes = list(score.notes)
     if project.time_map:
         score.warp(project.time_map)

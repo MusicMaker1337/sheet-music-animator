@@ -93,6 +93,7 @@ class Effects:
 class Settings:
     layout: str = "pages"        # "pages" (lines stacked) or "horizontal" (one long line); see measures_per_line
     measures_per_line: int = 4   # measures in each line (0 = the whole score on one line)
+    staff_spacing: float = 1.0   # Verovio only: the space between the staves of a line, times the default (1.0-1.5)
     font: str = "Times New Roman"   # font of all text in the score
     reveal: str = "instant"      # "fade" (notes fade/wipe in) or "instant" (notes pop in at their time)
     fade: float = 0.25           # seconds a note takes to fade in
@@ -521,7 +522,7 @@ def _auto_keys(score: Score, settings: Settings) -> list:
     for i, s in enumerate(score.systems):
         x, y, w, h = s.rect
         cy = y + h / 2
-        fw = settings.follow_width
+        fw = max(settings.follow_width, h * settings.aspect * 1.1)   # never cut the line off at the top or bottom
         nxt = score.systems[i + 1].start if i + 1 < n else score.duration
         arrive, leave = arrives[i], max(leaves[i], arrives[i] + 0.02)
         if fw >= w * 0.98:   # whole system fits

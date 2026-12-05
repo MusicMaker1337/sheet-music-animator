@@ -47,6 +47,7 @@ def render(args) -> int:
             project.settings.engraver = "musescore"
         project.settings.measures_per_line = args.measures_per_line
         project.settings.layout = "horizontal" if args.measures_per_line == 0 else "pages"
+        project.settings.staff_spacing = args.staff_spacing
     s = project.settings
     if args.audio:
         s.audio = str(Path(args.audio).resolve())
@@ -122,6 +123,8 @@ def main(argv=None) -> int:
                                   "ocean, golden_rain, neon, mono_storm, paper, photo), the name of one of yours, or a .json file")
     r.add_argument("--measures-per-line", type=int, default=4,
                    help="0 = the whole score on one line, -1 = as printed (MuseScore's own line breaks)")
+    r.add_argument("--staff-spacing", type=float, default=1.0, choices=(1.0, 1.1, 1.2, 1.3, 1.4, 1.5),
+                   help="space between the staves, times the default (Verovio only; MuseScore keeps its own layout)")
     r.add_argument("--size", help="e.g. 1920x1080")
     r.add_argument("--fps", type=int)
     r.add_argument("--crf", type=int, help="quality: lower is better and bigger (default 16)")

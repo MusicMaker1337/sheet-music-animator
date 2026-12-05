@@ -52,6 +52,7 @@ LINE_KINDS = {"hairpin", "pedal", "octave", "bracketSpan", "gliss", "dir", "dyna
 DRAWABLE = {"path", "use", "polygon", "polyline", "rect", "ellipse", "text", "line"}
 CSS = "ellipse,path,polygon,polyline,rect{stroke:currentColor}"
 CROSS_STAFF_SPACING = 20   # Verovio's default is 12; cross-staff beams then run into the notes of the staff below
+STAFF_SPACINGS = (1.0, 1.1, 1.2, 1.3, 1.4, 1.5)   # the choices for the space between staves (times Verovio's own)
 FONT_TOKEN = b"@@FONT@@"   # stands for the font family in every SVG; filled in when drawing
 SYMBOL_TOKEN = b"@@SYMBOLS@@"   # a font that has music symbols (note values), picked when drawing
 POSITION_TOLERANCE = 160.0  # how far left of a control event a note may sit and still "start" it
@@ -1422,10 +1423,12 @@ ENCODED_BREAKS = {"breaks": "encoded", "pageWidth": 100000, "pageHeight": 60000,
 
 
 def engrave(path, layout: str = "pages", ink: str = "#000000", progress=None,
-            measures_per_line: int | None = None, line_starts: list[int] | None = None) -> Score:
+            measures_per_line: int | None = None, line_starts: list[int] | None = None,
+            staff_spacing: float = 1.0) -> Score:
     """Engrave a MusicXML file.  `measures_per_line` (0 = the whole score on one line) or the explicit
     `line_starts` (index of the first measure of every line) decide where the lines break; without
-    either, `layout` is used and Verovio breaks the lines itself."""
+    either, `layout` is used and Verovio breaks the lines itself.  `staff_spacing` multiplies the space
+    between the staves of a line (inside bracketed and braced groups too); the lines' lengths stay the same."""
     say = progress or (lambda *_: None)
     say("Engraving with Verovio…")
     tk = verovio.toolkit()
@@ -1444,6 +1447,11 @@ def engrave(path, layout: str = "pages", ink: str = "#000000", progress=None,
     hidden, cross, beams = hidden_staves(path), has_cross_staff(path), beam_conflicts(path)
     if cross:   # a beam that crosses between staves is not taken into account when Verovio spaces the staves
         opts["spacingStaff"] = CROSS_STAFF_SPACING
+    if staff_spacing != 1.0:
+        # Verovio spaces the staves of a bracketed or braced group by spacingStaff while their own options keep
+        # their default (12); set to anything else, those win.  So all three get the scaled spacingStaff.
+        v = round(opts.get("spacingStaff", 12) * staff_spacing)
+        opts.update(spacingStaff=v, spacingBracketGroup=v, spacingBraceGroup=v)
     tk.setOptions(opts)
     root = _read_musicxml(path)
     data = etree.tostring(root, encoding="unicode") if xmlfix.clean(root) else None
