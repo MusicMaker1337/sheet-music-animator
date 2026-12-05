@@ -1481,7 +1481,9 @@ def engrave(path, layout: str = "pages", ink: str = "#000000", progress=None,
     if dropped:
         _restore_braces(root, dropped)
     defs = {e.get("id"): e for d in root.iter(f"{{{SVG_NS}}}defs") for e in d if e.get("id")}
-    for e in [e for e in root.iter(_G) if e.get("id") in ghost_ids] + _stacked_trills(root, BoxCalculator(defs)):
+    # Verovio marks line/page breaks and milestones with "placeholder" dots that only its own CSS hides; ours does not.
+    placeholders = [e for e in root.iter(_G) if "placeholder" in _classes(e)]
+    for e in [e for e in root.iter(_G) if e.get("id") in ghost_ids] + _stacked_trills(root, BoxCalculator(defs)) + placeholders:
         e.getparent().remove(e)
     inner = next(e for e in root if e.tag == _SVG)
     vb = [float(x) for x in inner.get("viewBox").split()]
